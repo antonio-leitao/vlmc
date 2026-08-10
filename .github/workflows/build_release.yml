@@ -120,7 +120,7 @@ jobs:
       - name: Install and smoke-test wheel
         if: matrix.target == 'x86_64'
         run: |
-          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
+          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*-cp310-abi3-*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
           python -c "import vlmc; model = vlmc.VLMC(2, max_depth=1); model.fit([[0, 1, 0, 1]]); assert len(model.predict_proba([0])) == 2"
       - name: Upload wheel
         uses: actions/upload-artifact@v5
@@ -157,7 +157,7 @@ jobs:
           args: --locked --release --out dist --compatibility pypi
       - name: Install and smoke-test wheel
         run: |
-          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
+          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*-cp310-abi3-*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
           python -c "import vlmc; model = vlmc.VLMC(2, max_depth=1); model.fit([[0, 1, 0, 1]]); assert len(model.predict_proba([0])) == 2"
       - name: Upload wheel
         uses: actions/upload-artifact@v5
@@ -193,7 +193,7 @@ jobs:
           args: --locked --release --out dist --compatibility pypi
       - name: Install and smoke-test wheel
         run: |
-          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
+          python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*-cp310-abi3-*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', '--force-reinstall', wheels[0]])"
           python -c "import vlmc; model = vlmc.VLMC(2, max_depth=1); model.fit([[0, 1, 0, 1]]); assert len(model.predict_proba([0])) == 2"
       - name: Upload wheel
         uses: actions/upload-artifact@v5
@@ -272,20 +272,25 @@ jobs:
 
           for directory, suffix in expected.items():
               files = [path for path in (root / directory).iterdir() if path.is_file()]
-              if len(files) != 1 or not files[0].name.endswith(suffix):
-                  raise SystemExit(f'{directory} must contain exactly one {suffix} file; got {files}')
-              artifact = files[0]
-              expected_prefix = (
-                  f'vlmc-{version}-' if suffix == '.whl' else f'vlmc-{version}.tar.gz'
-              )
-              if not artifact.name.startswith(expected_prefix):
-                  raise SystemExit(
-                      f'{artifact.name} does not contain release version {version}'
+              if not files or any(not path.name.endswith(suffix) for path in files):
+                  raise SystemExit(f'{directory} must contain one or more {suffix} files; got {files}')
+              if suffix == '.tar.gz' and len(files) != 1:
+                  raise SystemExit(f'{directory} must contain exactly one source distribution; got {files}')
+
+              for artifact in files:
+                  valid_version = (
+                      artifact.name.startswith(f'vlmc-{version}-')
+                      if suffix == '.whl'
+                      else artifact.name == f'vlmc-{version}.tar.gz'
                   )
-              if artifact.name in filenames:
-                  raise SystemExit(f'duplicate distribution filename: {artifact.name}')
-              filenames.add(artifact.name)
-              shutil.copy2(artifact, output / artifact.name)
+                  if not valid_version:
+                      raise SystemExit(
+                          f'{artifact.name} does not contain release version {version}'
+                      )
+                  if artifact.name in filenames:
+                      raise SystemExit(f'duplicate distribution filename: {artifact.name}')
+                  filenames.add(artifact.name)
+                  shutil.copy2(artifact, output / artifact.name)
 
           print(f'Validated {len(filenames)} distributions for {os.environ["RELEASE_TAG"]}:')
           for filename in sorted(filenames):
