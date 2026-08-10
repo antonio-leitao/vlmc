@@ -1,148 +1,159 @@
-
 <p align="center">
-  <img src='assets/logo.svg' width='200px' align="center"></img>
+  <img src="assets/logo.svg" width="200" alt="VLMC logo">
 </p>
 
-<div align="center">
-<h3 max-width='200px' align="center">Variable Length Markov Chain</h3>
-  <p><i>Build variable length markov models<br/>
-  Blazingly fast top down approeach using the Peres-Shield method<br/>
-  Built with Rust</i><br/></p>
-  <p>
-<img alt="Pepy Total Downlods" src="https://img.shields.io/pepy/dt/vlmc?style=for-the-badge&logo=python&labelColor=white&color=blue">
-  </p>
-</div>
+<h3 align="center">Variable-Length Markov Chains for Python</h3>
 
-#
+`vlmc` estimates context trees for discrete sequences. Its counting and fitted-model
+code is written in Rust and exposed through one Python class. Tree selection is
+interchangeable:
 
-<p align="center">
-  <a href="https://antonio-leitao.github.io/vlmc/">Documentation</a> •
-  <a href="https://github.com/Antonio-Leitao/components/tree/master">Paper</a> •
-  <a href="https://antonio-leitao.github.io/">Author</a> •
-  <a href="https://antonio-leitao.github.io/components/">Literature</a>
-</p>
+| Method | Purpose | Main control |
+| --- | --- | --- |
+| `bct` | Exact Bayesian context-tree MAP estimator; the default | `beta` |
+| `bic` | Penalized maximum-likelihood / MDL baseline | `penalty` |
+| `peres_shield` | Corrected maximal-fluctuation estimator | sample-size threshold |
 
-Implementation of Variable Length Markov Chains (VLMC) for Python.
-
-Suffix tree building is done top-down using the [Peres-Shield](https://link.springer.com/chapter/10.1007/11557067_24) order estimation method.
-It is written in Rust with Python Bindings.
-
-##### Contents
-  - [Installation](#installation)
-    * [Compiling from source](#compilation-from-source)  
-  - [Usage](#usage)
-    - [`fit`](#fit)
-    - [`suffix`](#get_suffix)
-    - [`counts`](#get_counts)
-    - [`distribution`](#get_distribution)
-    - [`contexts`](#get_contexts)
-  - [Future](#todo)
-
+All three methods use the same sparse observed suffix trie, counts, fitted-tree
+queries, probability estimator, and row-boundary rules. The candidate structure has
+at most `1 + n * max_depth` nodes and does not construct the full
+`alphabet_size ** max_depth` tree. BCT and BIC select bottom-up over that sparse
+structure; unobserved branches are represented implicitly and are materialized only
+when an exact selected tree requires them. Candidate-only branches are released after
+fitting.
 
 ## Installation
 
-Pre-built packages for many Linux, Windows, and OSX systems are available
-in [PyPI](https://pypi.org/project/vlmc/) and can be installed with:
+Published wheels can be installed with:
 
 ```sh
 pip install vlmc
 ```
-On uncommon architectures, you may need to first
-[install Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html) before running `pip install vlmc`.
-### Compilation from source
 
-In order to compile from source you will need to [install Rust/Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html) and [maturin](https://github.com/PyO3/maturin#maturin) for the python bindings.
-Maturin is best used within a Python virtual environment:
+To build this checkout, install Rust and Maturin, activate a Python environment, and
+run:
 
 ```sh
-# activate your desired virtual environment first, then:
 pip install maturin
-git clone https://github.com/antonio-leitao/vlmc.git
-cd vlmc
-# build and install the package:
 maturin develop --release
 ```
 
-# Usage
-Complete documentation is available [here](https://antonio-leitao.github.io/vlmc/)
+## Quick start
 
 ```python
 import vlmc
-tree = vlmc.VLMC(alphabet_size,max_depth=10)
-```
-Parameters:
-- `alphabet_size`: Total number of symbols in the alphabet. This number has to be bigger than the highest integer encountered, else it will cause runtime errors. 
-- `max_depth`: Maximum depth of tree. Subsequences whose length exceed the `max_depth` will not be considered nor counted. 
 
-### `fit`
-
-> **Note**
-> fit method returns `None` and not `self`. This is by design as to not expose the rust object to python.
-
-```python
-data = [
-  [1,2,3],
-  [2,3],
-  [1,0,1],
-  [2]
+rows = [
+    [0, 1, 0, 1, 0, 1],
+    [1, 0, 1, 0, 1, 0],
 ]
 
-tree.fit(data)
+model = vlmc.VLMC(
+    alphabet_size=2,
+    max_depth=2,
+    method="bct",       # default
+)
+model.fit(rows)
+
+model.get_contexts()                # selected context strings
+model.get_suffix([1, 0, 1])         # context used for this history
+model.get_counts([0, 1])            # usable observations after that node
+model.get_transition_counts([0, 1]) # raw next-symbol counts
+model.get_distribution([0, 1])      # Jeffreys-smoothed probabilities
+model.predict_proba([1, 0, 1])      # suffix lookup + probabilities
 ```
 
-Arguments:
-- `data`: List of lists containing sequences of discrete values to fit on. Values are assumed to be integers form `0` to `alphabet_size`. List is expected to be two dimensional.
+Symbols must be integers in `0 <= symbol < alphabet_size`. Invalid symbols raise a
+`ValueError` instead of panicking.
 
-### `get_suffix`
-Given a sequence, returns the longest suffix that is present in the VLMC.
+## Constructor
 
 ```python
-suffix = tree.get_suffix(sequence)
+vlmc.VLMC(
+    alphabet_size,
+    max_depth=10,
+    method="bct",
+    beta=None,
+    penalty=None,
+    boundary="condition",
+)
 ```
-Arguments:
-- `sequence`: list of integers representing a sequence of discrete varaibles. 
 
-Returns:
-- `suffix` : longest suffix of sequence that is present in the VLMC. 
+- `alphabet_size` must be at least two.
+- `max_depth` is the largest candidate history length.
+- `method` is `"bct"`, `"bic"`, or `"peres_shield"`.
+- `beta` is BCT-only and must satisfy `0.5 <= beta < 1`, the range in which the
+  algorithm identifies the exact MAP tree. When omitted it is
+  `1 - 2 ** (-(alphabet_size - 1))`, the value recommended by the BCT paper.
+- `penalty` is BIC-only and multiplies the standard BIC penalty. It defaults to 1.
+- `boundary="condition"` treats every row as an independent realization. For a
+  depth `D`, its first `D` symbols form the conditioned initial history and only
+  later symbols are fitted. Rows are never concatenated. A row of length at most
+  `D` therefore contributes no fitted outcomes.
 
-### `get_counts`
-Gets the total number of occurences of a given sequence of integers.
-Will throw a `KeyError` if the sequence is not a tree node. Consider using `get_suffix` to make sure to get a tree node.
+The fitted `sample_size` property reports the exact number of outcomes used by every
+node comparison. `node_count` and `context_count` report the retained model size.
+`effective_max_depth` equals `max_depth` for BCT/BIC and the data-dependent
+`ln(ln(sample_size))` cap for Peres–Shields.
 
-```python
-counts = tree.get_counts(sequence)
+## Selection methods
+
+### BCT (default)
+
+BCT uses the exact MAP recursion from the Bayesian Context Trees method. Node
+evidence is the Dirichlet-1/2 (Jeffreys) integrated likelihood. Computation is in log
+space, including implicit zero-count children, so long sequences do not underflow.
+
+### BIC
+
+BIC maximizes
+
+```text
+log maximum likelihood - penalty * leaves * (alphabet_size - 1) / 2 * log(sample_size)
 ```
-Arguments:
-- `sequence`: list of integers representing a sequence of discrete varaibles.
- 
-Returns:
-- `counts` : integer 
 
-### `get_distribution`
-Gets the vector of probabilities over the entire alphabet for the given sequence.
-Will throw a `KeyError` if the sequence is not a tree node. Consider using `get_suffix` to make sure to get a tree node.
+with an exact bottom-up dynamic program. Missing children of a selected split still
+receive the correct leaf penalty.
 
-```python
-probabilities = tree.get_distribution(sequence)
+### Corrected Peres–Shields
+
+For an extension `v` and suffix `w`, this method uses the paper's raw-count
+fluctuation
+
+```text
+max_a |N(va) - N(wa) * N(v) / N(w)|
 ```
-Arguments:
-- `sequence`: list of integers representing a sequence of discrete variables. 
 
-Returns:
-- `probabilities` : list of floats representing the probability of observing a specific state (index) as the next symbol.
+and the asymptotic threshold `sample_size ** (3/4)`. Eligible extensions have
+absolute depth at most `min(max_depth, floor(ln(ln(sample_size))))`. All eligible
+descendants are inspected even when an intermediate node is below threshold, so a
+hidden longer dependency is not skipped. The threshold is theoretically consistent
+but intentionally conservative at moderate sample sizes; BCT is the practical
+default.
 
-### `get_contexts`
+## Probability and context semantics
 
-```python
-contexts = tree.get_contexts()
+`get_contexts()` returns selected predictive contexts, ordered by length and then
+lexically. BCT and BIC return leaves of a proper context tree. Peres–Shields may also
+return an internal sparse fallback context together with deeper exceptional contexts,
+as allowed by its prediction suffix tree construction.
+
+`get_distribution(context)` always returns probabilities, using Jeffreys smoothing:
+
+```text
+P(a | context) = (N(context, a) + 1/2) /
+                 (N(context) + alphabet_size / 2)
 ```
-Returns:
-- `contexts`: list of relevant contexts according to the Peres-Shield tree prunning method. Contexts are ordered by length.
 
-# TODO
-### Paralelization
-After experimentation the best possible idea for paralelization would be to create different hashmaps for each sunsequence length.
-Hashmaps are then joined from longest to smallest.
-The hashmap at `max_depth + 1` can be discarded after.
-Could be very fast depending on merging algo.
+Use `get_transition_counts(context)` when raw next-symbol counts are required.
+`get_counts(context)` returns `N(context)`, the number of usable outcomes following
+that context.
 
+## References
+
+- Kontoyiannis et al., [Bayesian Context Trees: modelling and exact inference for
+  discrete time series](https://doi.org/10.1111/rssb.12511).
+- Csiszár and Talata, [Context tree estimation for not necessarily finite memory
+  processes, via BIC and MDL](https://doi.org/10.1109/TIT.2005.864431).
+- Dalevi and Dubhashi, [The Peres–Shields Order Estimator for Fixed and Variable
+  Length Markov Models](https://doi.org/10.1007/11557067_24).
