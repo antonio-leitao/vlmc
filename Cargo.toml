@@ -1,7 +1,13 @@
 [package]
 name = "vlmc"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
+description = "Fast variable-length Markov chain estimation for discrete sequences"
+license = "BSD-3-Clause"
+repository = "https://github.com/antonio-leitao/vlmc"
+homepage = "https://github.com/antonio-leitao/vlmc"
+readme = "README.md"
+exclude = ["/.github", "/docs"]
 
 [lib]
 name = "vlmc"
@@ -10,5 +16,5 @@ crate-type = ["cdylib"]
 
 [dependencies.pyo3]
 version = "0.18.0"
-# "abi3-py37" tells pyo3 (and maturin) to build using the stable ABI with minimum Python version 3.7
-features = ["abi3-py37"]
+# Match the minimum Python version declared in pyproject.toml.
+features = ["abi3-py310"]

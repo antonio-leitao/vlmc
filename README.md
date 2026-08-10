@@ -1,26 +1,19 @@
 <p align="center">
-  <img src="assets/logo.svg" width="200" alt="VLMC logo">
+  <img src="https://raw.githubusercontent.com/antonio-leitao/vlmc/master/assets/logo.svg" width="200" alt="VLMC logo">
 </p>
 
 <h3 align="center">Variable-Length Markov Chains for Python</h3>
 
-`vlmc` estimates context trees for discrete sequences. Its counting and fitted-model
-code is written in Rust and exposed through one Python class. Tree selection is
-interchangeable:
+`vlmc` fits variable-length Markov chains to discrete sequences. It provides one
+Python model class with three context-tree selection methods:
 
 | Method | Purpose | Main control |
 | --- | --- | --- |
 | `bct` | Exact Bayesian context-tree MAP estimator; the default | `beta` |
 | `bic` | Penalized maximum-likelihood / MDL baseline | `penalty` |
-| `peres_shield` | Corrected maximal-fluctuation estimator | sample-size threshold |
+| `peres_shield` | Peres–Shields maximal-fluctuation estimator | sample size |
 
-All three methods use the same sparse observed suffix trie, counts, fitted-tree
-queries, probability estimator, and row-boundary rules. The candidate structure has
-at most `1 + n * max_depth` nodes and does not construct the full
-`alphabet_size ** max_depth` tree. BCT and BIC select bottom-up over that sparse
-structure; unobserved branches are represented implicitly and are materialized only
-when an exact selected tree requires them. Candidate-only branches are released after
-fitting.
+The implementation is written in Rust and exposed through Python bindings.
 
 ## Installation
 
@@ -55,12 +48,13 @@ model = vlmc.VLMC(
 )
 model.fit(rows)
 
-model.get_contexts()                # selected context strings
-model.get_suffix([1, 0, 1])         # context used for this history
-model.get_counts([0, 1])            # usable observations after that node
-model.get_transition_counts([0, 1]) # raw next-symbol counts
-model.get_distribution([0, 1])      # Jeffreys-smoothed probabilities
-model.predict_proba([1, 0, 1])      # suffix lookup + probabilities
+contexts = model.get_contexts()
+context = model.get_suffix([1, 0, 1])
+
+model.get_counts(context)            # observations following this context
+model.get_transition_counts(context) # raw next-symbol counts
+model.get_distribution(context)      # Jeffreys-smoothed probabilities
+model.predict_proba([1, 0, 1])       # suffix lookup + probabilities
 ```
 
 Symbols must be integers in `0 <= symbol < alphabet_size`. Invalid symbols raise a
@@ -100,9 +94,8 @@ node comparison. `node_count` and `context_count` report the retained model size
 
 ### BCT (default)
 
-BCT uses the exact MAP recursion from the Bayesian Context Trees method. Node
-evidence is the Dirichlet-1/2 (Jeffreys) integrated likelihood. Computation is in log
-space, including implicit zero-count children, so long sequences do not underflow.
+BCT selects a maximum a posteriori context tree using a Dirichlet-1/2 (Jeffreys)
+prior for transition probabilities. It is the recommended general-purpose default.
 
 ### BIC
 
@@ -112,10 +105,9 @@ BIC maximizes
 log maximum likelihood - penalty * leaves * (alphabet_size - 1) / 2 * log(sample_size)
 ```
 
-with an exact bottom-up dynamic program. Missing children of a selected split still
-receive the correct leaf penalty.
+This is useful when a conventional penalized maximum-likelihood model is preferred.
 
-### Corrected Peres–Shields
+### Peres–Shields
 
 For an extension `v` and suffix `w`, this method uses the paper's raw-count
 fluctuation
@@ -125,11 +117,8 @@ max_a |N(va) - N(wa) * N(v) / N(w)|
 ```
 
 and the asymptotic threshold `sample_size ** (3/4)`. Eligible extensions have
-absolute depth at most `min(max_depth, floor(ln(ln(sample_size))))`. All eligible
-descendants are inspected even when an intermediate node is below threshold, so a
-hidden longer dependency is not skipped. The threshold is theoretically consistent
-but intentionally conservative at moderate sample sizes; BCT is the practical
-default.
+absolute depth at most `min(max_depth, floor(ln(ln(sample_size))))`. Because this is
+an asymptotic criterion, it can be conservative for moderate samples.
 
 ## Probability and context semantics
 
