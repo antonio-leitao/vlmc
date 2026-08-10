@@ -32,16 +32,18 @@ jobs:
           from pathlib import Path
 
           tag = os.environ['GITHUB_REF_NAME']
+          tag_version = tag.removeprefix('v')
           with Path('pyproject.toml').open('rb') as file:
               python_version = tomllib.load(file)['project']['version']
           cargo_text = Path('Cargo.toml').read_text()
           cargo_version = re.search(
               r'^version\s*=\s*"([^"]+)"', cargo_text, re.MULTILINE
           ).group(1)
-          if tag != python_version or tag != cargo_version:
+          if tag_version != python_version or tag_version != cargo_version:
               raise SystemExit(
-                  f'tag={tag}, pyproject={python_version}, Cargo={cargo_version}; '
-                  'all three release versions must match'
+                  f'tag={tag} (version {tag_version}), '
+                  f'pyproject={python_version}, Cargo={cargo_version}; '
+                  'the normalized tag version and both package versions must match'
               )
           PY
       - name: Check formatting
