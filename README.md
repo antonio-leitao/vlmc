@@ -2,16 +2,30 @@
   <img src="https://raw.githubusercontent.com/antonio-leitao/vlmc/master/assets/logo.svg" width="200" alt="VLMC logo">
 </p>
 
-<h3 align="center">Variable-Length Markov Chains for Python</h3>
+<div align="center">
+  <h3>VLMC</h3>
+  <p>
+    <i>
+      Variable-Length Markov Chains<br>
+      A Python and Rust implementation built for performance
+    </i>
+  </p>
+  <p>
+    <img
+      alt="Pepy total downloads"
+      src="https://img.shields.io/pepy/dt/vlmc?style=for-the-badge&logo=python&labelColor=white&color=blue"
+    >
+  </p>
+</div>
 
 `vlmc` fits variable-length Markov chains to discrete sequences. It provides one
 Python model class with three context-tree selection methods:
 
-| Method | Purpose | Main control |
-| --- | --- | --- |
-| `bct` | Exact Bayesian context-tree MAP estimator; the default | `beta` |
-| `bic` | Penalized maximum-likelihood / MDL baseline | `penalty` |
-| `peres_shield` | Peres–Shields maximal-fluctuation estimator | sample size |
+| Method         | Purpose                                                | Main control |
+| -------------- | ------------------------------------------------------ | ------------ |
+| `bct`          | Exact Bayesian context-tree MAP estimator; the default | `beta`       |
+| `bic`          | Penalized maximum-likelihood / MDL baseline            | `penalty`    |
+| `peres_shield` | Peres–Shields maximal-fluctuation estimator            | sample size  |
 
 The implementation is written in Rust and exposed through Python bindings.
 
